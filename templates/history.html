@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+
+{% block header_title %}Transactions & Invoice Ledger{% endblock %}
+
+{% block content %}
+<!-- Ledger Filters Row -->
+<div class="toolbar-row animate">
+    <div class="search-box-container">
+        <!-- Live Instant Filter Input -->
+        <input class="input-premium" type="text" id="history-ledger-search" placeholder="Search invoices by number, cashier username, or mobile..." oninput="filterLedgerTable()">
+    </div>
+</div>
+
+<!-- Primary Bill Ledger Table -->
+<div class="pos-table-container animate" style="margin-top: 1rem; animation-delay: 0.1s;">
+    <table class="pos-table" id="ledger-billing-table">
+        <thead>
+            <tr>
+                <th>Invoice No</th>
+                <th>Date / Time</th>
+                <th>Cashier Operator</th>
+                <th>Mobile Number</th>
+                <th>Payment Method</th>
+                <th class="align-right">Subtotal</th>
+                <th class="align-right">Tax (GST)</th>
+                <th class="align-right">Grand Total</th>
+                <th class="align-center">Status</th>
+                <th class="align-center">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for bill in invoices %}
+            <tr class="ledger-tr" data-search-string="{{ bill.invoice_no.lower() }} {{ bill.cashier.lower() }} {{ bill.customer_phone or '' }}">
+                <td style="font-weight: 700; color: var(--accent-teal);">{{ bill.invoice_no }}</td>
+                <td>{{ bill.created_at }}</td>
+                <td style="font-weight: 600;">{{ bill.cashier }}</td>
+                <td>{{ bill.customer_phone or 'N/A' }}</td>
+                <td><span class="badge badge-neutral" style="font-size:0.75rem;">{{ bill.payment_method }}</span></td>
+                <td class="align-right" style="font-family: monospace;">₹{{ "{:.2f}".format(bill.subtotal) }}</td>
+                <td class="align-right" style="font-family: monospace;">₹{{ "{:.2f}".format(bill.tax_amount) }}</td>
+                <td class="align-right" style="font-family: monospace; font-weight: 700; color: var(--text-primary);">₹{{ "{:.2f}".format(bill.total_amount) }}</td>
+                <td class="align-center">
+                    {% if bill.status == 'completed' %}
+                        <span class="badge badge-success">Completed</span>
+                    {% else %}
+                        <span class="badge badge-danger">Refunded</span>
+                    {% endif %}
+                </td>
+                <td class="align-center">
+                    <div style="display: inline-flex; gap: 0.4rem;">
+                        <!-- Reprint Action -->
+                        <button class="btn-premium" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; box-shadow: none;" 
+                                onclick="reprintInvoice('{{ bill.invoice_no }}')">
+                            Reprint
+                        </button>
+                        {% if bill.status == 'completed' %}
+                        <!-- Refund Action -->
+                        <a href="{{ url_for('refund_invoice', sale_id=bill.id) }}" class="btn-danger" 
+                           style="padding: 0.3rem 0.6rem; font-size: 0.75rem; text-decoration: none;"
+                           onclick="return confirm('Are you sure you want to refund bill {{ bill.invoice_no }}? Stock quantities will be automatically restored.')">
+                            Refund
+                        </a>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="10" style="text-align: center; padding: 3rem; color: var(--text-secondary);">No active sales transactions found in local database. Go to Fast Billing to write invoices!</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- MODAL: RECEIPT REPRINT PREVIEW -->
+<div class="modal-overlay" id="reprint-preview-modal">
+    <div class="modal-content" style="max-width: 440px; padding: 1.5rem; display: flex; flex-direction: column; overflow: hidden; max-height: 90vh;">
+        <div class="modal-header" style="border-bottom: 1px dashed var(--glass-border); padding-bottom: 0.75rem;">
+            <h2 class="modal-title" style="color: var(--accent-teal); display: flex; align-items: center; gap: 0.5rem;">
+                Reprint Invoice Profile
+            </h2>
+            <button class="modal-close" onclick="closeReprintModal()">&times;</button>
+        </div>
+
+        <!-- Receipt Scrollable Mockup Frame -->
+        <div style="flex-grow: 1; overflow-y: auto; background-color: white; color: black; padding: 1rem; border-radius: 8px; font-family: monospace; font-size: 0.85rem; line-height: 1.4; margin: 1rem 0; box-shadow: inset 0 2px 8px rgba(0,0,0,0.15);" id="reprint-screen-mockup">
+            <!-- Dynamic simulated thermal receipt content goes here -->
+        </div>
+
+        <!-- Actions -->
+        <div class="form-actions" style="margin-top: 0.5rem;">
+            <button class="btn-premium-secondary" onclick="closeReprintModal()">Close</button>
+            <button class="btn-premium" onclick="triggerWebPrint()">
+                Print Bill (window.print)
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterLedgerTable() {
+    const q = document.getElementById("history-ledger-search").value.toLowerCase().trim();
+    const rows = document.querySelectorAll(".ledger-tr");
+    
+    rows.forEach(row => {
+        const searchStr = row.getAttribute("data-search-string");
+        if (q === "" || searchStr.includes(q)) {
+            row.style.display = "";
+        } else {
+            row.style.display = "none";
+        }
+    });
+}
+
+function reprintInvoice(invoiceNo) {
+    // Fetch bill details from local SQLite REST API
+    fetch(`/api/invoice/${invoiceNo}`)
+        .then(res => res.json())
+        .then(data => {
+            renderReprintBill(data);
+            document.getElementById("reprint-preview-modal").classList.add("active");
+        })
+        .catch(err => {
+            console.error("Ledger reprint API failure:", err);
+            alert("Error retrieving invoice details from offline DB connection.");
+        });
+}
+
+function renderReprintBill(data) {
+    const shop = data.shop_settings;
+    const inv = data.invoice;
+    const items = data.items;
+    
+    // Generate static UPI QR details
+    const upiPA = shop.shop_gstin ? `${shop.shop_gstin}@upi` : "manjunathawines@upi";
+    const upiLink = `upi://pay?pa=${upiPA}&pn=${encodeURIComponent(shop.shop_name)}&am=${inv.total_amount}&cu=INR`;
+
+    // 1. Render simulated Screen Mockup HTML
+    let mockupHTML = `
+        <div style="text-align: center; margin-bottom: 8px;">
+            <h3 style="margin: 0; text-transform: uppercase;">${shop.shop_name}</h3>
+            <div style="font-size: 0.75rem;">${shop.shop_address}</div>
+            <div style="font-size: 0.75rem;">Phone: ${shop.shop_phone}</div>
+            <div style="font-size: 0.75rem;">GSTIN: ${shop.shop_gstin}</div>
+            <div style="font-weight: bold; background-color: #000; color: #fff; padding: 2px; font-size: 0.7rem; margin-top: 4px; display: inline-block;">** REPRINT DUPLICATE **</div>
+        </div>
+        <div style="border-bottom: 1px dashed black; margin: 6px 0;"></div>
+        <div>
+            <div><strong>Invoice:</strong> ${inv.invoice_no}</div>
+            <div><strong>Date:</strong> ${inv.created_at}</div>
+            <div><strong>Operator:</strong> ${inv.cashier}</div>
+            ${inv.customer_phone ? `<div><strong>Loyalty Phone:</strong> ${inv.customer_phone}</div>` : ""}
+            <div><strong>Status:</strong> <span style="text-transform: uppercase; font-weight: bold;">${inv.status}</span></div>
+        </div>
+        <div style="border-bottom: 1px dashed black; margin: 6px 0;"></div>
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem;">
+            <thead>
+                <tr style="border-bottom: 0.5px solid black;">
+                    <th style="text-align: left;">Item</th>
+                    <th style="text-align: center;">Qty</th>
+                    <th style="text-align: right;">Price</th>
+                </tr>
+            </thead>
+            <tbody>
+    `;
+    
+    items.forEach(item => {
+        mockupHTML += `
+            <tr>
+                <td style="padding: 3px 0;">${item.name} (${item.bottle_size})</td>
+                <td style="text-align: center; padding: 3px 0;">${item.quantity}</td>
+                <td style="text-align: right; padding: 3px 0;">₹${item.total_amount.toFixed(2)}</td>
+            </tr>
+        `;
+    });
+    
+    mockupHTML += `
+            </tbody>
+        </table>
+        <div style="border-bottom: 1px dashed black; margin: 6px 0;"></div>
+        <div style="font-size: 0.8rem;">
+            <div style="display: flex; justify-content: space-between;"><span>Subtotal</span><span>₹${inv.subtotal.toFixed(2)}</span></div>
+            <div style="display: flex; justify-content: space-between;"><span>GST (18% Incl.)</span><span>₹${inv.tax_amount.toFixed(2)}</span></div>
+            <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 0.95rem; border-top: 1px dashed black; padding-top: 4px; margin-top: 4px;">
+                <span>GRAND TOTAL</span><span>₹${inv.total_amount.toFixed(2)}</span>
+            </div>
+        </div>
+        <div style="border-bottom: 1px dashed black; margin: 6px 0;"></div>
+        <div style="font-size: 0.75rem;">
+            <div><strong>Payment Method:</strong> ${inv.payment_method.toUpperCase()}</div>
+            ${inv.payment_method === 'cash' || inv.payment_method === 'mixed' ? `
+                <div><strong>Cash Received:</strong> ₹${inv.cash_received.toFixed(2)}</div>
+                <div><strong>Change Returned:</strong> ₹${inv.cash_change.toFixed(2)}</div>
+            ` : ""}
+        </div>
+        <div style="border-bottom: 1px dashed black; margin: 6px 0;"></div>
+        <div style="text-align: center; font-size: 0.75rem; margin-top: 6px;">
+            <div>${shop.receipt_footer}</div>
+            <div style="font-weight: bold; margin-top: 4px;">POWERED BY LIQUORDESK POS</div>
+        </div>
+    `;
+    
+    document.getElementById("reprint-screen-mockup").innerHTML = mockupHTML;
+
+    // 2. Render standard Print roll HTML (injecting into thermal-receipt-container)
+    const cgst = inv.tax_amount / 2;
+    const sgst = inv.tax_amount / 2;
+    
+    let printHTML = `
+        <div class="thermal-receipt">
+            <div class="thermal-header">
+                <div style="font-weight: bold; font-size: 14pt; border: 1px solid black; padding: 2px; margin-bottom: 2mm;">** REPRINT DUPLICATE **</div>
+                <div class="thermal-title">${shop.shop_name}</div>
+                <div class="thermal-address">${shop.shop_address}</div>
+                <div>GSTIN: ${shop.shop_gstin}</div>
+                <div>Ph: ${shop.shop_phone}</div>
+            </div>
+            <div class="thermal-divider"></div>
+            <table class="thermal-meta-table">
+                <tr><td>Bill No: ${inv.invoice_no}</td><td class="align-right">Operator: ${inv.cashier}</td></tr>
+                <tr><td>Date: ${inv.created_at}</td><td class="align-right">Pay: ${inv.payment_method.toUpperCase()}</td></tr>
+                ${inv.customer_phone ? `<tr><td colspan="2">Loyalty Customer: ${inv.customer_phone}</td></tr>` : ""}
+                <tr><td>Bill Status:</td><td class="align-right" style="font-weight:bold;">${inv.status.toUpperCase()}</td></tr>
+            </table>
+            <div class="thermal-divider"></div>
+            <table class="thermal-items-table">
+                <thead>
+                    <tr><th>Item Size</th><th class="align-center">Qty</th><th class="align-right">Total</th></tr>
+                </thead>
+                <tbody>
+    `;
+    
+    items.forEach(item => {
+        printHTML += `
+            <tr>
+                <td>${item.name}<br><small>${item.bottle_size} @ ₹${item.unit_price.toFixed(2)}</small></td>
+                <td class="align-center">${item.quantity}</td>
+                <td class="align-right">₹${item.total_amount.toFixed(2)}</td>
+            </tr>
+        `;
+    });
+    
+    printHTML += `
+                </tbody>
+            </table>
+            <div class="thermal-divider"></div>
+            <div class="thermal-totals">
+                <div class="thermal-total-row"><span>Subtotal (Net)</span><span>₹${inv.subtotal.toFixed(2)}</span></div>
+                <div class="thermal-total-row"><span>CGST (9%)</span><span>₹${cgst.toFixed(2)}</span></div>
+                <div class="thermal-total-row"><span>SGST (9%)</span><span>₹${sgst.toFixed(2)}</span></div>
+                <div class="thermal-total-row thermal-grand-total">
+                    <span>GRAND TOTAL</span><span>₹${inv.total_amount.toFixed(2)}</span>
+                </div>
+            </div>
+            <div class="thermal-divider"></div>
+            <div style="font-size: 8pt; line-height: 1.2;">
+                ${inv.payment_method === 'cash' || inv.payment_method === 'mixed' ? `
+                    <div>Cash Received: ₹${inv.cash_received.toFixed(2)}</div>
+                    <div>Change Returned: ₹${inv.cash_change.toFixed(2)}</div>
+                ` : ""}
+                <div style="margin-top: 4px; text-transform: uppercase;">GST Inclusive pricing standard.</div>
+            </div>
+            
+            <div class="thermal-divider"></div>
+            
+            <div style="text-align: center; margin: 3mm 0; border: 1px dashed black; padding: 2mm;">
+                <div style="font-size: 9pt; font-weight: bold; margin-bottom: 1mm;">UPI SCAN TO PAY</div>
+                <div style="font-size: 7.5pt; word-break: break-all;">${upiPA}</div>
+                <div style="font-size: 9pt; font-weight: bold; margin-top: 1mm;">AMOUNT: ₹${inv.total_amount.toFixed(2)}</div>
+            </div>
+
+            <div class="thermal-footer">
+                <div>${shop.receipt_footer}</div>
+                <div style="font-weight: bold; margin-top: 2mm;">*** POWERED BY LIQUORDESK POS ***</div>
+            </div>
+        </div>
+    `;
+    
+    document.getElementById("thermal-receipt-container").innerHTML = printHTML;
+}
+
+function triggerWebPrint() {
+    window.print();
+}
+
+function closeReprintModal() {
+    document.getElementById("reprint-preview-modal").classList.remove("active");
+}
+</script>
+{% endblock %}

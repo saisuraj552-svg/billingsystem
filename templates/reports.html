@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block header_title %}Financial Analytics & Sales Reports{% endblock %}
+
+{% block content %}
+<!-- Financial Summary Metrics Cards -->
+<div class="card-grid">
+    <div class="premium-card animate">
+        <div class="card-glowing-accent"></div>
+        <div class="card-title">Cumulative Gross Revenue</div>
+        <div class="card-value">₹{{ "{:,.2f}".format(total_revenue) }}</div>
+        <div class="card-delta">
+            <span class="delta-up">All Cash/UPI/Card inclusive</span>
+        </div>
+    </div>
+    
+    <div class="premium-card animate" style="animation-delay: 0.05s;">
+        <div class="card-glowing-accent" style="background: radial-gradient(circle, var(--accent-violet-glow) 0%, transparent 70%);"></div>
+        <div class="card-title">GST Tax Liability Accounted</div>
+        <div class="card-value">₹{{ "{:,.2f}".format(total_tax) }}</div>
+        <div class="card-delta">
+            <span class="delta-up" style="color: var(--accent-violet);">CGST 9% & SGST 9% splits</span>
+        </div>
+    </div>
+    
+    <div class="premium-card animate" style="animation-delay: 0.1s;">
+        <div class="card-glowing-accent" style="background: radial-gradient(circle, rgba(16, 185, 129, 0.2) 0%, transparent 70%);"></div>
+        <div class="card-title">Net Operating Profit</div>
+        <div class="card-value" style="color: var(--success);">₹{{ "{:,.2f}".format(net_profit) }}</div>
+        <div class="card-delta">
+            <span class="delta-up">Formula: Price - Purchase - Tax</span>
+        </div>
+    </div>
+</div>
+
+<!-- Export and Toolbars -->
+<div class="toolbar-row animate" style="margin-top: 1.5rem; justify-content: flex-end; padding-right: 1.5rem;">
+    {% if session.get('role') == 'admin' %}
+    <form action="{{ url_for('reset_reports') }}" method="POST" style="display: inline;" onsubmit="return confirm('CRITICAL WARNING: This will permanently delete ALL sales transactions, items, and refund records from the ledger. This action CANNOT be undone!\n\nAre you sure you want to proceed with resetting the reports?');">
+        <button type="submit" class="btn-premium" style="background: linear-gradient(135deg, var(--danger), #b91c1c); box-shadow: 0 4px 15px rgba(239, 68, 68, 0.3);">
+            <svg style="width:18px;height:18px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <polyline points="3 3 3 8 8 8" />
+            </svg>
+            Reset Reports & Clear Sales
+        </button>
+    </form>
+    {% endif %}
+    
+    <a href="{{ url_for('export_sales', format_type='excel') }}" class="btn-premium">
+        <!-- Excel/Download SVG icon -->
+        <svg style="width:18px;height:18px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+        Export Sales Ledger (CSV/Excel)
+    </a>
+</div>
+
+<!-- Reports breakdowns grid -->
+<div class="dashboard-grid" style="padding-top: 0.5rem;">
+    
+    <!-- Table: Category breakdown (Left) -->
+    <div class="col-6 pos-table-container animate" style="animation-delay: 0.15s; grid-column: span 6;">
+        <div style="padding: 1.25rem; border-bottom: 1px solid var(--glass-border); background-color: #0b0f19;">
+            <h3 style="font-size: 1rem; font-weight: 700;">Sales by Product Category</h3>
+        </div>
+        <table class="pos-table">
+            <thead>
+                <tr>
+                    <th>Category</th>
+                    <th class="align-center">Quantity Sold</th>
+                    <th class="align-right">Total Revenue</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in category_reports %}
+                <tr>
+                    <td style="font-weight: 700; color: var(--accent-teal);">{{ row.category }}</td>
+                    <td class="align-center">{{ row.sold_qty }} bottles</td>
+                    <td class="align-right" style="font-family: monospace; font-weight: 700;">₹{{ "{:,.2f}".format(row.revenue) }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="3" style="text-align: center; padding: 2rem; color: var(--text-secondary);">No category transactions recorded.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Table: Cashier performance breakdown (Right) -->
+    <div class="col-6 pos-table-container animate" style="animation-delay: 0.2s; grid-column: span 6;">
+        <div style="padding: 1.25rem; border-bottom: 1px solid var(--glass-border); background-color: #0b0f19;">
+            <h3 style="font-size: 1rem; font-weight: 700;">Cashier Shift Performance</h3>
+        </div>
+        <table class="pos-table">
+            <thead>
+                <tr>
+                    <th>Cashier Name</th>
+                    <th class="align-center">Invoices Handled</th>
+                    <th class="align-right">Total Sales Contribution</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in cashier_reports %}
+                <tr>
+                    <td style="font-weight: 700; color: var(--accent-violet);">{{ row.cashier_name }}</td>
+                    <td class="align-center">{{ row.bills }} bills</td>
+                    <td class="align-right" style="font-family: monospace; font-weight: 700;">₹{{ "{:,.2f}".format(row.sales) }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="3" style="text-align: center; padding: 2rem; color: var(--text-secondary);">No shift summaries created.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Table: Brand performance breakdown (Full width bottom) -->
+    <div class="col-12 pos-table-container animate" style="animation-delay: 0.25s;">
+        <div style="padding: 1.25rem; border-bottom: 1px solid var(--glass-border); background-color: #0b0f19;">
+            <h3 style="font-size: 1rem; font-weight: 700;">Sales by Liquor Brand</h3>
+        </div>
+        <table class="pos-table">
+            <thead>
+                <tr>
+                    <th>Brand Name</th>
+                    <th class="align-center">Bottles Dispatched</th>
+                    <th class="align-right">Revenue Contribution</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in brand_reports %}
+                <tr>
+                    <td style="font-weight: 700; color: var(--text-primary);">{{ row.brand }}</td>
+                    <td class="align-center">{{ row.sold_qty }} units</td>
+                    <td class="align-right" style="font-family: monospace; font-weight: 700; color: var(--accent-teal);">₹{{ "{:,.2f}".format(row.revenue) }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="3" style="text-align: center; padding: 2rem; color: var(--text-secondary);">No brand statistics generated.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

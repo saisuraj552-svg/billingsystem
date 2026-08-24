@@ -1,0 +1,447 @@
+{% extends "base.html" %}
+
+{% block header_title %}Inventory & Catalog Management{% endblock %}
+
+{% block content %}
+<!-- Inventory Toolbar Actions -->
+<div class="toolbar-row animate">
+    <div class="search-box-container">
+        <!-- Live Instant Filter Input -->
+        <input class="input-premium" type="text" id="inventory-table-search" placeholder="Search catalog by name, brand, or barcode..." oninput="filterInventoryTable()">
+    </div>
+    
+    {% if session.get('role') == 'admin' %}
+    <button class="btn-premium" onclick="openAddModal()">
+        <!-- Plus Icon SVG -->
+        <svg style="width:18px;height:18px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+        Register Product
+    </button>
+    {% endif %}
+</div>
+
+<!-- Primary Stock Ledger -->
+<div class="pos-table-container animate" style="margin-top: 1rem; animation-delay: 0.1s;">
+    <table class="pos-table" id="inventory-ledger-table">
+        <thead>
+            <tr>
+                <th>Barcode</th>
+                <th>Product Name</th>
+                <th>Brand</th>
+                <th>Category</th>
+                <th>Size</th>
+                <th class="align-right">Purchase Price</th>
+                <th class="align-right">Selling Price</th>
+                <th class="align-center">Current Stock</th>
+                <th class="align-center">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for prod in products %}
+            <tr class="inventory-tr" data-search-string="{{ prod.name.lower() }} {{ prod.brand.lower() }} {{ prod.barcode or '' }}">
+                <td style="font-family: monospace; font-size: 0.85rem;">{{ prod.barcode or 'N/A' }}</td>
+                <td style="font-weight: 700; color: var(--text-primary);">{{ prod.name }}</td>
+                <td>{{ prod.brand }}</td>
+                <td><span class="badge badge-neutral" style="font-size:0.75rem;">{{ prod.category }}</span></td>
+                <td>{{ prod.bottle_size }}</td>
+                <td class="align-right" style="font-family: monospace;">₹{{ "{:.2f}".format(prod.purchase_price) }}</td>
+                <td class="align-right" style="font-family: monospace; font-weight: 700; color: var(--accent-teal);">₹{{ "{:.2f}".format(prod.selling_price) }}</td>
+                <td class="align-center" style="font-weight: 700;">
+                    {% if prod.stock == 0 %}
+                        <span class="badge badge-danger">Out of stock (0)</span>
+                    {% elif prod.stock <= prod.low_stock_threshold %}
+                        <span class="badge badge-warning">Low ({{ prod.stock }})</span>
+                    {% else %}
+                        <span class="badge badge-success">{{ prod.stock }}</span>
+                    {% endif %}
+                </td>
+                <td class="align-center">
+                    <div style="display: inline-flex; gap: 0.4rem;">
+                        <!-- Restock action -->
+                        <button class="btn-premium-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.75rem;" 
+                                onclick="openRestockModal({{ prod.id }}, '{{ prod.name }} ({{ prod.bottle_size }})')">
+                            Restock
+                        </button>
+                        <!-- Log damage action -->
+                        <button class="btn-premium-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; border-color: rgba(239,68,68,0.3); color: var(--danger);" 
+                                onclick="openDamageModal({{ prod.id }}, '{{ prod.name }} ({{ prod.bottle_size }})')">
+                            Damage
+                        </button>
+                        {% if session.get('role') == 'admin' %}
+                        <!-- Edit details action -->
+                        <button class="btn-premium-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; color: var(--accent-violet);" 
+                                onclick="openEditModal({{ prod|tojson }})">
+                            Edit
+                        </button>
+                        <!-- Delete product -->
+                        <a href="{{ url_for('delete_product', id=prod.id) }}" class="btn-danger" 
+                           style="padding: 0.3rem 0.6rem; font-size: 0.75rem; text-decoration: none;" 
+                           onclick="return confirm('Are you sure you want to remove {{ prod.name }} from the active catalog?')">
+                            &times;
+                        </a>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="9" style="text-align: center; padding: 3rem; color: var(--text-secondary);">Your inventory catalog is empty. Setup default suppliers and click 'Register Product' to seed your active catalog.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- MODAL: ADD PRODUCT -->
+<div class="modal-overlay" id="add-product-modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 class="modal-title">Register New Product Catalog</h2>
+            <button class="modal-close" onclick="closeModal('add-product-modal')">&times;</button>
+        </div>
+        <form action="{{ url_for('inventory') }}" method="POST">
+            <input type="hidden" name="action" value="add_product">
+            
+            <div class="form-group">
+                <label class="form-label" for="add-barcode">UPC Barcode (Scan scanner directly to fill)</label>
+                <input class="input-premium" type="text" id="add-barcode" name="barcode" placeholder="Scan or enter barcode number" autocomplete="off">
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label class="form-label" for="add-name">Product Name *</label>
+                    <input class="input-premium" type="text" id="add-name" name="name" required placeholder="e.g. Kingfisher Premium">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="add-brand">Brand Name *</label>
+                    <input class="input-premium" type="text" id="add-brand" name="brand" required placeholder="e.g. Kingfisher">
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label class="form-label" for="add-category">Category *</label>
+                    <select class="input-premium" id="add-category" name="category" required>
+                        <option value="Whisky">Whisky</option>
+                        <option value="Beer">Beer</option>
+                        <option value="Rum">Rum</option>
+                        <option value="Brandy">Brandy</option>
+                        <option value="Vodka">Vodka</option>
+                        <option value="Wine">Wine</option>
+                        <option value="Gin">Gin</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="add-size">Bottle Size *</label>
+                    <select class="input-premium" id="add-size" name="bottle_size" required>
+                        <option value="180ml">180ml (Quarter)</option>
+                        <option value="90ml">90ml</option>
+                        <option value="375ml">375ml (Half)</option>
+                        <option value="500ml">500ml (Can)</option>
+                        <option value="650ml">650ml (Beer Bottle)</option>
+                        <option value="750ml">750ml (Full)</option>
+                        <option value="1L">1L</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem;">
+                <div class="form-group">
+                    <label class="form-label" for="add-purchase">Purchase Price *</label>
+                    <input class="input-premium" type="number" step="0.01" id="add-purchase" name="purchase_price" required placeholder="0.00">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="add-selling">Selling Price *</label>
+                    <input class="input-premium" type="number" step="0.01" id="add-selling" name="selling_price" required placeholder="0.00">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="add-gst">GST (%) *</label>
+                    <input class="input-premium" type="number" step="0.1" id="add-gst" name="gst_percent" value="18.0" required>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label class="form-label" for="add-stock">Initial Stock Quantity</label>
+                    <input class="input-premium" type="number" id="add-stock" name="stock" value="0">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="add-threshold">Low Stock Warning Threshold</label>
+                    <input class="input-premium" type="number" id="add-threshold" name="low_stock_threshold" value="10">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="add-supplier">Supplier Source</label>
+                <select class="input-premium" id="add-supplier" name="supplier_id">
+                    <option value="">-- Direct Retail Procurement --</option>
+                    {% for sup in suppliers %}
+                        <option value="{{ sup.id }}">{{ sup.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-actions">
+                <button class="btn-premium-secondary" type="button" onclick="closeModal('add-product-modal')">Discard</button>
+                <button class="btn-premium" type="submit">Complete Registration</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL: EDIT PRODUCT -->
+<div class="modal-overlay" id="edit-product-modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 class="modal-title">Modify Product Profile</h2>
+            <button class="modal-close" onclick="closeModal('edit-product-modal')">&times;</button>
+        </div>
+        <form action="{{ url_for('inventory') }}" method="POST">
+            <input type="hidden" name="action" value="edit_product">
+            <input type="hidden" id="edit-id" name="id">
+            
+            <div class="form-group">
+                <label class="form-label" for="edit-barcode">UPC Barcode</label>
+                <input class="input-premium" type="text" id="edit-barcode" name="barcode" placeholder="Scan or enter barcode number" autocomplete="off">
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label class="form-label" for="edit-name">Product Name *</label>
+                    <input class="input-premium" type="text" id="edit-name" name="name" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="edit-brand">Brand Name *</label>
+                    <input class="input-premium" type="text" id="edit-brand" name="brand" required>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label class="form-label" for="edit-category">Category *</label>
+                    <select class="input-premium" id="edit-category" name="category" required>
+                        <option value="Whisky">Whisky</option>
+                        <option value="Beer">Beer</option>
+                        <option value="Rum">Rum</option>
+                        <option value="Brandy">Brandy</option>
+                        <option value="Vodka">Vodka</option>
+                        <option value="Wine">Wine</option>
+                        <option value="Gin">Gin</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="edit-size">Bottle Size *</label>
+                    <select class="input-premium" id="edit-size" name="bottle_size" required>
+                        <option value="180ml">180ml (Quarter)</option>
+                        <option value="90ml">90ml</option>
+                        <option value="375ml">375ml (Half)</option>
+                        <option value="500ml">500ml (Can)</option>
+                        <option value="650ml">650ml (Beer Bottle)</option>
+                        <option value="750ml">750ml (Full)</option>
+                        <option value="1L">1L</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem;">
+                <div class="form-group">
+                    <label class="form-label" for="edit-purchase">Purchase Price (₹) *</label>
+                    <input class="input-premium" type="number" step="0.01" id="edit-purchase" name="purchase_price" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="edit-selling">Selling Price (₹) *</label>
+                    <input class="input-premium" type="number" step="0.01" id="edit-selling" name="selling_price" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="edit-gst">GST (%) *</label>
+                    <input class="input-premium" type="number" step="0.1" id="edit-gst" name="gst_percent" required>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem;">
+                <div class="form-group">
+                    <label class="form-label" for="edit-stock">Current Stock *</label>
+                    <input class="input-premium" type="number" id="edit-stock" name="stock" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="edit-threshold">Low Stock Warning Threshold</label>
+                    <input class="input-premium" type="number" id="edit-threshold" name="low_stock_threshold">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="edit-supplier">Supplier Source</label>
+                    <select class="input-premium" id="edit-supplier" name="supplier_id">
+                        <option value="">-- Direct Procurement --</option>
+                        {% for sup in suppliers %}
+                            <option value="{{ sup.id }}">{{ sup.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button class="btn-premium-secondary" type="button" onclick="closeModal('edit-product-modal')">Cancel</button>
+                <button class="btn-premium" type="submit">Update Record</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL: RESTOCK QUANTITY -->
+<div class="modal-overlay" id="restock-product-modal">
+    <div class="modal-content" style="max-width: 440px;">
+        <div class="modal-header">
+            <h2 class="modal-title">Restock Product Inflow</h2>
+            <button class="modal-close" onclick="closeModal('restock-product-modal')">&times;</button>
+        </div>
+        <form action="{{ url_for('inventory') }}" method="POST">
+            <input type="hidden" name="action" value="restock_product">
+            <input type="hidden" id="restock-id" name="id">
+            
+            <div class="form-group">
+                <label class="form-label">Selected Product</label>
+                <div class="input-premium" style="background-color: var(--bg-dark); font-weight: 700;" id="restock-name-label">Product details here</div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="restock-qty">Inflow Quantity (Bottles/Cans) *</label>
+                <input class="input-premium" type="number" id="restock-qty" name="quantity" required min="1" placeholder="Enter stock amount to add">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="restock-notes">Purchase Notes / Invoice Ref</label>
+                <input class="input-premium" type="text" id="restock-notes" name="notes" placeholder="e.g. Invoice Ref KSBCL-9998">
+            </div>
+
+            <div class="form-actions">
+                <button class="btn-premium-secondary" type="button" onclick="closeModal('restock-product-modal')">Discard</button>
+                <button class="btn-premium" type="submit">Confirm Purchase Entry</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL: DAMAGE LOG -->
+<div class="modal-overlay" id="damage-product-modal">
+    <div class="modal-content" style="max-width: 440px;">
+        <div class="modal-header" style="border-bottom: 1px solid rgba(239,68,68,0.15); padding-bottom: 0.5rem;">
+            <h2 class="modal-title" style="color: var(--danger);">Deduct Damaged / Broken Stock</h2>
+            <button class="modal-close" onclick="closeModal('damage-product-modal')">&times;</button>
+        </div>
+        <form action="{{ url_for('inventory') }}" method="POST">
+            <input type="hidden" name="action" value="damage_product">
+            <input type="hidden" id="damage-id" name="id">
+            
+            <div class="form-group">
+                <label class="form-label">Selected Product</label>
+                <div class="input-premium" style="background-color: var(--bg-dark); font-weight: 700;" id="damage-name-label">Product details here</div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="damage-qty">Write-Off Quantity *</label>
+                <input class="input-premium" type="number" id="damage-qty" name="quantity" required min="1" placeholder="Enter quantity to deduct">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="damage-notes">Reason for Damage Report *</label>
+                <input class="input-premium" type="text" id="damage-notes" name="notes" required placeholder="e.g. Transit breakage / Spoiled leak">
+            </div>
+
+            <div class="form-actions">
+                <button class="btn-premium-secondary" type="button" onclick="closeModal('damage-product-modal')">Cancel</button>
+                <button class="btn-premium" style="background: var(--danger); box-shadow: 0 4px 15px rgba(239,68,68,0.25);" type="submit">Record Write-off</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Filter search list
+function filterInventoryTable() {
+    const q = document.getElementById("inventory-table-search").value.toLowerCase().trim();
+    const rows = document.querySelectorAll(".inventory-tr");
+    
+    rows.forEach(row => {
+        const searchStr = row.getAttribute("data-search-string");
+        if (q === "" || searchStr.includes(q)) {
+            row.style.display = "";
+        } else {
+            row.style.display = "none";
+        }
+    });
+}
+
+// Modal open/close utilities
+function openModal(id) {
+    document.getElementById(id).classList.add("active");
+}
+function closeModal(id) {
+    document.getElementById(id).classList.remove("active");
+}
+
+function openAddModal() {
+    document.getElementById("add-barcode").value = "";
+    document.getElementById("add-name").value = "";
+    document.getElementById("add-brand").value = "";
+    document.getElementById("add-purchase").value = "";
+    document.getElementById("add-selling").value = "";
+    document.getElementById("add-stock").value = "0";
+    openModal("add-product-modal");
+    document.getElementById("add-barcode").focus();
+}
+
+function openEditModal(prod) {
+    document.getElementById("edit-id").value = prod.id;
+    document.getElementById("edit-barcode").value = prod.barcode || "";
+    document.getElementById("edit-name").value = prod.name;
+    document.getElementById("edit-brand").value = prod.brand;
+    document.getElementById("edit-category").value = prod.category;
+    document.getElementById("edit-size").value = prod.bottle_size;
+    document.getElementById("edit-purchase").value = prod.purchase_price;
+    document.getElementById("edit-selling").value = prod.selling_price;
+    document.getElementById("edit-gst").value = prod.gst_percent;
+    document.getElementById("edit-stock").value = prod.stock;
+    document.getElementById("edit-threshold").value = prod.low_stock_threshold;
+    document.getElementById("edit-supplier").value = prod.supplier_id || "";
+    openModal("edit-product-modal");
+}
+
+function openRestockModal(id, labelText) {
+    document.getElementById("restock-id").value = id;
+    document.getElementById("restock-name-label").textContent = labelText;
+    document.getElementById("restock-qty").value = "";
+    document.getElementById("restock-notes").value = "";
+    openModal("restock-product-modal");
+    setTimeout(() => document.getElementById("restock-qty").focus(), 150);
+}
+
+function openDamageModal(id, labelText) {
+    document.getElementById("damage-id").value = id;
+    document.getElementById("damage-name-label").textContent = labelText;
+    document.getElementById("damage-qty").value = "";
+    document.getElementById("damage-notes").value = "";
+    openModal("damage-product-modal");
+    setTimeout(() => document.getElementById("damage-qty").focus(), 150);
+}
+
+// Global scanner parser helper inside inventory catalog for rapid barcode seeding
+document.addEventListener("keydown", (e) => {
+    // F2: focuses search box
+    if (e.key === "F2") {
+        const inp = document.getElementById("inventory-table-search");
+        if (inp && document.activeElement !== inp) {
+            e.preventDefault();
+            inp.focus();
+            inp.select();
+        }
+    }
+});
+</script>
+{% endblock %}

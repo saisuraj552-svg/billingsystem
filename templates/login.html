@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - LiquorDesk POS</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            background-color: var(--bg-dark);
+        }
+        
+        .login-card {
+            width: 100%;
+            max-width: 420px;
+            background-color: var(--bg-card);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 2.5rem;
+            box-shadow: var(--shadow-premium);
+            position: relative;
+            overflow: hidden;
+            animation: card-appear 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        
+        @keyframes card-appear {
+            from { opacity: 0; transform: scale(0.95) translateY(10px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        .login-header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .login-logo {
+            width: 50px;
+            height: 50px;
+            background: linear-gradient(135deg, var(--accent-teal), var(--accent-violet));
+            border-radius: 14px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 800;
+            font-size: 1.5rem;
+            box-shadow: 0 4px 15px rgba(13, 148, 136, 0.4);
+            margin-bottom: 1rem;
+        }
+
+        .login-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+        }
+
+        .login-subtitle {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        .dev-badge-container {
+            margin-top: 1.5rem;
+            padding: 1rem;
+            background-color: rgba(255, 255, 255, 0.03);
+            border: 1px dashed var(--glass-border);
+            border-radius: 12px;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            text-align: center;
+        }
+
+        .credentials-row {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 0.5rem;
+        }
+
+        .credential-item {
+            font-family: monospace;
+            color: var(--text-primary);
+            background-color: var(--bg-dark);
+            padding: 0.2rem 0.4rem;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-card">
+        <div class="card-glowing-accent"></div>
+        
+        <div class="login-header">
+            <div class="login-logo">L</div>
+            <h1 class="login-title">LiquorDesk</h1>
+            <p class="login-subtitle">Offline Liquor Billing and Inventory System</p>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div style="margin-bottom: 1.25rem; display: flex; flex-direction: column; gap: 0.5rem;">
+                    {% for category, message in messages %}
+                        <div style="padding: 0.75rem 1rem; border-radius: 8px; font-weight: 600; font-size: 0.85rem;
+                                    {% if category == 'success' %} background-color: rgba(16,185,129,0.1); color: var(--success); border: 1px solid var(--success);
+                                    {% else %} background-color: rgba(239,68,68,0.1); color: var(--danger); border: 1px solid var(--danger); {% endif %}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <form action="{{ url_for('login') }}" method="POST">
+            <div class="form-group">
+                <label class="form-label" for="username">Username</label>
+                <input class="input-premium" type="text" id="username" name="username" placeholder="Enter username" required autofocus>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label" for="password">Password</label>
+                <input class="input-premium" type="password" id="password" name="password" placeholder="Enter password" required>
+            </div>
+            
+            <button class="btn-premium" style="width: 100%; justify-content: center; margin-top: 1.5rem;" type="submit">
+                Access POS Terminal
+            </button>
+        </form>
+
+
+    </div>
+</body>
+</html>

@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block header_title %}Fast POS Billing Terminal{% endblock %}
+
+{% block content %}
+<div class="billing-container">
+    
+    <!-- LEFT PANEL: CATALOG & FILTERS -->
+    <section class="catalog-panel">
+        
+        <!-- Search and Barcode Scanner Controls -->
+        <div class="catalog-search-row">
+            <input class="input-premium" type="text" id="pos-product-search" placeholder="Search by name, brand, or barcode (F2)..." autocomplete="off">
+            <div class="scanner-focus-indicator" id="scanner-status" title="Your barcode scanner is active. Scan a product code anytime.">
+                <!-- Glowing scanning beam SVG -->
+                <svg style="width:16px;height:16px;animation: spin 4s linear infinite;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="2" x2="12" y2="22" />
+                    <line x1="2" y1="12" x2="22" y2="12" />
+                </svg>
+                Scanner Ready
+            </div>
+        </div>
+
+        <!-- Hidden input field to capture barcode scans reliably -->
+        <input type="text" id="barcode-scan-catcher" style="position: absolute; left: -9999px; opacity: 0;">
+
+        <!-- Categories Filters -->
+        <div class="catalog-categories">
+            <span class="category-chip active" data-category="">All Liquors</span>
+            {% for cat in categories %}
+                <span class="category-chip" data-category="{{ cat }}">{{ cat }}</span>
+            {% endfor %}
+        </div>
+
+        <!-- Grid of Available Products (Fast Clickable) -->
+        <div class="catalog-grid" id="pos-catalog-grid">
+            <!-- Dynamically populated via JavaScript -->
+        </div>
+    </section>
+
+    <!-- RIGHT PANEL: CART & CHECKOUT -->
+    <section class="cart-panel">
+        <div class="cart-header">
+            <span class="cart-title">Shopping Cart (<span id="cart-item-count">0</span> items)</span>
+            <button class="clear-cart-btn" onclick="clearCart()">Clear All</button>
+        </div>
+
+        <!-- Scrollable Active Cart Items -->
+        <div class="cart-items-container" id="pos-cart-items">
+            <!-- Dynamically populated via JS -->
+            <div style="text-align: center; margin: auto; color: var(--text-secondary); font-size: 0.9rem;">
+                <svg style="width: 48px; height: 48px; stroke: var(--text-secondary); fill: none; stroke-width: 1.5; margin-bottom: 0.5rem;" viewBox="0 0 24 24">
+                    <circle cx="9" cy="21" r="1" />
+                    <circle cx="20" cy="21" r="1" />
+                    <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+                </svg>
+                <p>Scan a barcode or click products to start billing.</p>
+            </div>
+        </div>
+
+        <!-- Cart Summary & Actions -->
+        <div class="cart-summary">
+            <!-- Customer Loyalty Point Box -->
+            <div class="loyalty-widget">
+                <div style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem;">
+                    <input class="input-premium" style="padding: 0.4rem 0.75rem; font-size: 0.85rem;" type="text" id="customer-phone" placeholder="Customer Mobile (F4)..." maxlength="10">
+                    <button class="btn-premium-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;" onclick="checkLoyaltyPoints()">Lookup</button>
+                </div>
+                <div class="loyalty-reward-row" id="loyalty-info-row" style="display: none;">
+                    <span>Available points: <strong id="available-points">0</strong></span>
+                    <label style="cursor: pointer; display: flex; align-items: center; gap: 0.25rem;">
+                        <input type="checkbox" id="redeem-points-cb" onchange="toggleLoyaltyRedemption()"> Redeem Max
+                    </label>
+                </div>
+            </div>
+
+            <!-- Tax Subtotals -->
+            <div class="summary-row">
+                <span>Subtotal (Excl. GST)</span>
+                <span id="bill-subtotal">₹0.00</span>
+            </div>
+            
+            <div class="summary-row">
+                <span>Tax Breakdown (GST 18%)</span>
+                <span id="bill-tax">₹0.00</span>
+            </div>
+
+            <div class="summary-row" id="points-discount-row" style="display: none; color: var(--success); font-weight: 600;">
+                <span>Loyalty Points Discount</span>
+                <span id="bill-discount">-₹0.00</span>
+            </div>
+
+            <!-- Grand total Display -->
+            <div class="summary-row total-row">
+                <span>Total Amount</span>
+                <span id="bill-grand-total">₹0.00</span>
+            </div>
+
+            <!-- Payment Selector buttons -->
+            <div class="payment-methods-grid">
+                <button class="payment-btn active" data-method="cash">Cash (F8)</button>
+                <button class="payment-btn" data-method="upi">UPI</button>
+                <button class="payment-btn" data-method="card">Card</button>
+                <button class="payment-btn" data-method="mixed">Mixed</button>
+            </div>
+
+            <!-- Dynamic cash math if cash mode or mixed is chosen -->
+            <div class="cash-calculation-box" id="cash-math-container">
+                <div>
+                    <label class="form-label" style="font-size: 0.75rem;">Cash Received</label>
+                    <input class="input-premium" style="padding: 0.5rem;" type="number" id="cash-received" placeholder="0.00" value="0">
+                </div>
+                <div>
+                    <label class="form-label" style="font-size: 0.75rem;">Change Due</label>
+                    <div class="input-premium" style="padding: 0.5rem; background-color: var(--bg-dark); font-weight: 700; color: var(--success);" id="cash-change-due">₹0.00</div>
+                </div>
+            </div>
+
+            <!-- Final Checkout Trigger -->
+            <button class="btn-premium checkout-btn" id="checkout-trigger-btn" onclick="submitTransaction()">
+                COMPLETE BILL (F9)
+            </button>
+        </div>
+    </section>
+</div>
+
+<!-- KEYBOARD SHORTCUTS QUICK DOCK -->
+<div class="shortcuts-dock">
+    <div class="shortcut-label"><span class="shortcut-key">F2</span> Focus Search</div>
+    <div class="shortcut-label"><span class="shortcut-key">F4</span> Focus Mobile</div>
+    <div class="shortcut-label"><span class="shortcut-key">F8</span> Toggle Cash/UPI</div>
+    <div class="shortcut-label"><span class="shortcut-key">F9</span> Complete Transaction</div>
+    <div class="shortcut-label"><span class="shortcut-key">+</span> / <span class="shortcut-key">-</span> Increment/Decrement Qty</div>
+    <div class="shortcut-label"><span class="shortcut-key">Del</span> Delete Cart Item</div>
+</div>
+
+<!-- MODAL: RECEIPT VISUAL PREVIEW & HARDWARE TRIGGER -->
+<div class="modal-overlay" id="checkout-success-modal">
+    <div class="modal-content" style="max-width: 440px; padding: 1.5rem; display: flex; flex-direction: column; overflow: hidden; max-height: 90vh;">
+        <div class="modal-header" style="border-bottom: 1px dashed var(--glass-border); padding-bottom: 0.75rem;">
+            <h2 class="modal-title" style="color: var(--success); display: flex; align-items: center; gap: 0.5rem;">
+                <svg style="width: 24px; height: 24px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <polyline points="20 6 9 17 4 12" />
+                </svg>
+                Bill Generated Successfully
+            </h2>
+            <button class="modal-close" onclick="closeSuccessModal()">&times;</button>
+        </div>
+
+        <!-- Receipt Scrollable Mockup Frame -->
+        <div style="flex-grow: 1; overflow-y: auto; background-color: white; color: black; padding: 1rem; border-radius: 8px; font-family: monospace; font-size: 0.85rem; line-height: 1.4; margin: 1rem 0; box-shadow: inset 0 2px 8px rgba(0,0,0,0.15);" id="receipt-screen-mockup">
+            <!-- Simulated thermal receipt content injected here -->
+        </div>
+
+        <!-- Actions -->
+        <div class="form-actions" style="margin-top: 0.5rem; justify-content: space-between;">
+            <button class="btn-premium-secondary" onclick="printReceiptDirectly()">
+                Print Thermal Receipt
+            </button>
+            <button class="btn-premium" onclick="closeSuccessModal()" id="btn-next-invoice-autofocus">
+                Next Invoice (Enter)
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/billing.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,685 @@
+{% extends "base.html" %}
+
+{% block header_title %}System settings & Backups{% endblock %}
+
+{% block content %}
+<!-- Settings Tab Headers -->
+<div class="settings-tabs animate">
+    <span class="settings-tab active" data-tab="tab-shop">Store Details</span>
+    <span class="settings-tab" data-tab="tab-users">Operator Control</span>
+    <span class="settings-tab" data-tab="tab-suppliers">Supplier Directory</span>
+    <span class="settings-tab" data-tab="tab-notifications">Notification Center</span>
+    <span class="settings-tab" data-tab="tab-backups">Database Backups</span>
+    <span class="settings-tab" data-tab="tab-logs">System Audit Logs</span>
+</div>
+
+<!-- Tab 1: Shop Settings Profile -->
+<div class="settings-tab-content active animate" id="tab-shop">
+    <div class="premium-card" style="max-width: 700px;">
+        <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 1.5rem; border-bottom: 1px solid var(--glass-border); padding-bottom: 0.5rem;">Edit Store Information</h3>
+        <form action="{{ url_for('settings') }}" method="POST">
+            <input type="hidden" name="action" value="save_shop">
+            
+            <div class="form-group">
+                <label class="form-label" for="shop-name">Shop Name / Business Title *</label>
+                <input class="input-premium" type="text" id="shop-name" name="shop_name" value="{{ settings.shop_name }}" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="shop-address">Store Address *</label>
+                <textarea class="input-premium" id="shop-address" name="shop_address" rows="3" required style="resize: none;">{{ settings.shop_address }}</textarea>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label class="form-label" for="shop-phone">Contact Phone Number *</label>
+                    <input class="input-premium" type="text" id="shop-phone" name="shop_phone" value="{{ settings.shop_phone }}" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="shop-gstin">Karnataka GSTIN Number *</label>
+                    <input class="input-premium" type="text" id="shop-gstin" name="shop_gstin" value="{{ settings.shop_gstin }}" required maxlength="15" placeholder="e.g. 29AAAAA1111A1Z1">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="receipt-footer">Thermal Receipt Footer Message</label>
+                <input class="input-premium" type="text" id="receipt-footer" name="receipt_footer" value="{{ settings.receipt_footer }}">
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; margin-top: 1.5rem;">
+                <button class="btn-premium" type="submit">Save Store Profile</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Tab 2: User / Cashier registrations -->
+<div class="settings-tab-content animate" id="tab-users" style="display: none;">
+    <div style="display: grid; grid-template-columns: 1fr 1.2fr; gap: 1.5rem;">
+        
+        <!-- Registration Form (Left) -->
+        <div class="premium-card">
+            <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 1.25rem; border-bottom: 1px solid var(--glass-border); padding-bottom: 0.5rem;">Register POS Operator</h3>
+            <form action="{{ url_for('settings') }}" method="POST">
+                <input type="hidden" name="action" value="add_user">
+                
+                <div class="form-group">
+                    <label class="form-label" for="user-username">Username *</label>
+                    <input class="input-premium" type="text" id="user-username" name="username" required placeholder="e.g. ramu_cashier" autocomplete="off">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="user-fullname">Full Name *</label>
+                    <input class="input-premium" type="text" id="user-fullname" name="fullname" required placeholder="e.g. Ramu Kumar">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="user-pwd">Password *</label>
+                    <input class="input-premium" type="password" id="user-pwd" name="password" required placeholder="Enter password">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="user-role">Role Privilege *</label>
+                    <select class="input-premium" id="user-role" name="role" required>
+                        <option value="cashier">Cashier Terminal Only</option>
+                        <option value="admin">System Administrator</option>
+                    </select>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; margin-top: 1.5rem;">
+                    <button class="btn-premium" type="submit">Register Operator</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Operators List Table (Right) -->
+        <div class="pos-table-container" style="align-self: start;">
+            <div style="padding: 1rem; background-color: #0b0f19; font-weight: bold; border-bottom: 1px solid var(--glass-border);">
+                Active Operators Registry
+            </div>
+            <table class="pos-table">
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Full Name</th>
+                        <th>Role Privilege</th>
+                        <th>Status</th>
+                        <th class="align-center">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in users %}
+                    <tr>
+                        <td style="font-weight: 700; color: var(--accent-teal);">{{ u.username }}</td>
+                        <td>{{ u.full_name }}</td>
+                        <td><span class="badge badge-neutral" style="font-size:0.7rem;">{{ u.role }}</span></td>
+                        <td><span class="badge badge-success" style="font-size:0.65rem;">{{ u.status }}</span></td>
+                        <td class="align-center">
+                            <div style="display: inline-flex; gap: 0.4rem;">
+                                <!-- Edit operator action -->
+                                <button class="btn-premium-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.7rem; color: var(--accent-violet);" 
+                                        onclick="openEditUserModal({{ u|tojson }})">
+                                    Edit
+                                </button>
+                                <!-- Delete operator action -->
+                                {% if u.id == session.get('user_id') %}
+                                <button class="btn-premium-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.7rem; opacity: 0.5; cursor: not-allowed;" disabled title="Cannot delete self">
+                                    &times;
+                                </button>
+                                {% else %}
+                                <a href="{{ url_for('delete_user', id=u.id) }}" class="btn-danger" 
+                                   style="padding: 0.25rem 0.5rem; font-size: 0.7rem; text-decoration: none;" 
+                                   onclick="return confirm('Are you sure you want to remove operator \'{{ u.username }}\'?')">
+                                    &times;
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Tab: Supplier Directory -->
+<div class="settings-tab-content animate" id="tab-suppliers" style="display: none;">
+    <div style="display: grid; grid-template-columns: 1fr 1.2fr; gap: 1.5rem;">
+        
+        <!-- Registration Form (Left) -->
+        <div class="premium-card">
+            <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 1.25rem; border-bottom: 1px solid var(--glass-border); padding-bottom: 0.5rem;">Register New Supplier</h3>
+            <form action="{{ url_for('settings') }}" method="POST">
+                <input type="hidden" name="action" value="add_supplier">
+                
+                <div class="form-group">
+                    <label class="form-label" for="supplier-name">Supplier / Distributor Name *</label>
+                    <input class="input-premium" type="text" id="supplier-name" name="name" required placeholder="e.g. Karnataka Beverages Depot" autocomplete="off">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="supplier-phone">Contact Phone</label>
+                    <input class="input-premium" type="text" id="supplier-phone" name="phone" placeholder="e.g. +91 98450 67890">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="supplier-email">Email Address</label>
+                    <input class="input-premium" type="email" id="supplier-email" name="email" placeholder="e.g. contact@supplier.com">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="supplier-address">Depot / Warehouse Address</label>
+                    <textarea class="input-premium" id="supplier-address" name="address" rows="3" placeholder="e.g. Warehouse 4B, KSBCL Industrial Area" style="resize: none;"></textarea>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; margin-top: 1.5rem;">
+                    <button class="btn-premium" type="submit">Register Supplier Distributor</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Suppliers List Table (Right) -->
+        <div class="pos-table-container" style="align-self: start;">
+            <div style="padding: 1rem; background-color: #0b0f19; font-weight: bold; border-bottom: 1px solid var(--glass-border);">
+                Registered Suppliers Directory
+            </div>
+            <table class="pos-table">
+                <thead>
+                    <tr>
+                        <th>Distributor Name</th>
+                        <th>Contact Phone</th>
+                        <th>Address Info</th>
+                        <th class="align-center">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in suppliers %}
+                    <tr>
+                        <td style="font-weight: 700; color: var(--accent-teal);">{{ s.name }}</td>
+                        <td>{{ s.phone or 'N/A' }}</td>
+                        <td style="font-size: 0.8rem; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ s.address or 'N/A' }}</td>
+                        <td class="align-center">
+                            <a href="{{ url_for('delete_supplier', id=s.id) }}" class="btn-danger" 
+                               style="padding: 0.25rem 0.5rem; font-size: 0.7rem; text-decoration: none;" 
+                               onclick="return confirm('Are you sure you want to remove supplier \'{{ s.name }}\'? This will dissociate the supplier from products in catalog.')">
+                                &times;
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; padding: 2rem; color: var(--text-secondary);">No registered suppliers in directory.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 3: Notification Center -->
+<div class="settings-tab-content animate" id="tab-notifications" style="display: none;">
+    <form action="{{ url_for('settings') }}" method="POST" id="notif-form">
+        <input type="hidden" name="action" value="save_notifications">
+
+        <!-- Channel Cards Grid -->
+        <div class="notif-channels-grid">
+
+            <!-- ============ TELEGRAM CHANNEL ============ -->
+            <div class="notif-channel-card {% if settings.get('notify_telegram_enabled','false') == 'true' %}channel-active{% endif %}" id="card-telegram">
+                <div class="notif-channel-header">
+                    <div class="notif-channel-title">
+                        <div class="notif-channel-icon telegram">✈</div>
+                        <span>Telegram Bot</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="toggle-telegram" {% if settings.get('notify_telegram_enabled','false') == 'true' %}checked{% endif %} onchange="syncToggle('telegram', this)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                    <input type="hidden" name="notify_telegram_enabled" id="hdn-telegram" value="{{ settings.get('notify_telegram_enabled','false') }}">
+                </div>
+                <div class="notif-config-fields">
+                    <div class="form-group">
+                        <label class="form-label">Bot Token *</label>
+                        <div class="password-field-wrap">
+                            <input class="input-premium" type="password" name="telegram_bot_token" placeholder="e.g. 123456789:ABCdefGhIjKl..." value="{% if settings.get('telegram_bot_token') %}••••••••{% endif %}" autocomplete="off">
+                            <button type="button" class="password-reveal-btn" onclick="togglePwdVis(this)">👁</button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Chat ID / Group ID *</label>
+                        <input class="input-premium" type="text" name="telegram_chat_id" value="{{ settings.get('telegram_chat_id','') }}" placeholder="e.g. -1001234567890" autocomplete="off">
+                    </div>
+                    <button type="button" class="btn-test-connection" onclick="testChannel('telegram', this)">
+                        <span class="spinner"></span>
+                        Send Test Message
+                    </button>
+                    <div class="test-result" id="result-telegram"></div>
+                </div>
+            </div>
+
+            <!-- ============ WHATSAPP CHANNEL ============ -->
+            <div class="notif-channel-card {% if settings.get('notify_whatsapp_enabled','false') == 'true' %}channel-active{% endif %}" id="card-whatsapp">
+                <div class="notif-channel-header">
+                    <div class="notif-channel-title">
+                        <div class="notif-channel-icon whatsapp">💬</div>
+                        <span>WhatsApp (Twilio)</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="toggle-whatsapp" {% if settings.get('notify_whatsapp_enabled','false') == 'true' %}checked{% endif %} onchange="syncToggle('whatsapp', this)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                    <input type="hidden" name="notify_whatsapp_enabled" id="hdn-whatsapp" value="{{ settings.get('notify_whatsapp_enabled','false') }}">
+                </div>
+                <div class="notif-config-fields">
+                    <div class="notif-field-row">
+                        <div class="form-group">
+                            <label class="form-label">Twilio Account SID *</label>
+                            <input class="input-premium" type="text" name="twilio_sid" value="{{ settings.get('twilio_sid','') }}" placeholder="ACxxxxxxxxxxxxxxxx" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Auth Token *</label>
+                            <div class="password-field-wrap">
+                                <input class="input-premium" type="password" name="twilio_auth_token" placeholder="{% if settings.get('twilio_auth_token') %}••••••••{% else %}Enter Twilio auth token{% endif %}" autocomplete="off">
+                                <button type="button" class="password-reveal-btn" onclick="togglePwdVis(this)">👁</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="notif-field-row">
+                        <div class="form-group">
+                            <label class="form-label">Twilio WhatsApp Sender *</label>
+                            <input class="input-premium" type="text" name="twilio_phone" value="{{ settings.get('twilio_phone','') }}" placeholder="+14155238886" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Recipient Numbers (comma-separated)</label>
+                            <input class="input-premium" type="text" name="notify_whatsapp_recipients" value="{{ settings.get('notify_whatsapp_recipients','') }}" placeholder="+919845012345, +919876543210" autocomplete="off">
+                        </div>
+                    </div>
+                    <button type="button" class="btn-test-connection" onclick="testChannel('whatsapp', this)">
+                        <span class="spinner"></span>
+                        Send Test Message
+                    </button>
+                    <div class="test-result" id="result-whatsapp"></div>
+                </div>
+            </div>
+
+            <!-- ============ SMS CHANNEL ============ -->
+            <div class="notif-channel-card {% if settings.get('notify_sms_enabled','false') == 'true' %}channel-active{% endif %}" id="card-sms">
+                <div class="notif-channel-header">
+                    <div class="notif-channel-title">
+                        <div class="notif-channel-icon sms">📱</div>
+                        <span>SMS Gateway</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="toggle-sms" {% if settings.get('notify_sms_enabled','false') == 'true' %}checked{% endif %} onchange="syncToggle('sms', this)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                    <input type="hidden" name="notify_sms_enabled" id="hdn-sms" value="{{ settings.get('notify_sms_enabled','false') }}">
+                </div>
+                <div class="notif-config-fields">
+                    <div class="notif-field-row">
+                        <div class="form-group">
+                            <label class="form-label">SMS Provider *</label>
+                            <select class="input-premium" name="sms_provider" id="sms-provider-select">
+                                <option value="fast2sms" {% if settings.get('sms_provider','fast2sms') == 'fast2sms' %}selected{% endif %}>Fast2SMS (India)</option>
+                                <option value="textlocal" {% if settings.get('sms_provider') == 'textlocal' %}selected{% endif %}>TextLocal</option>
+                                <option value="msg91" {% if settings.get('sms_provider') == 'msg91' %}selected{% endif %}>MSG91</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">API Key / Auth Key *</label>
+                            <div class="password-field-wrap">
+                                <input class="input-premium" type="password" name="sms_api_key" placeholder="{% if settings.get('sms_api_key') %}••••••••{% else %}Enter API key{% endif %}" autocomplete="off">
+                                <button type="button" class="password-reveal-btn" onclick="togglePwdVis(this)">👁</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="notif-field-row full-width">
+                        <div class="form-group">
+                            <label class="form-label">Recipient Mobile Numbers (comma-separated, 10-digit Indian)</label>
+                            <input class="input-premium" type="text" name="notify_sms_recipients" value="{{ settings.get('notify_sms_recipients','') }}" placeholder="9845012345, 9876543210" autocomplete="off">
+                        </div>
+                    </div>
+                    <button type="button" class="btn-test-connection" onclick="testChannel('sms', this)">
+                        <span class="spinner"></span>
+                        Send Test SMS
+                    </button>
+                    <div class="test-result" id="result-sms"></div>
+                </div>
+            </div>
+
+            <!-- ============ EMAIL CHANNEL ============ -->
+            <div class="notif-channel-card {% if settings.get('notify_email_enabled','false') == 'true' %}channel-active{% endif %}" id="card-email">
+                <div class="notif-channel-header">
+                    <div class="notif-channel-title">
+                        <div class="notif-channel-icon email">📧</div>
+                        <span>Email (SMTP)</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="toggle-email" {% if settings.get('notify_email_enabled','false') == 'true' %}checked{% endif %} onchange="syncToggle('email', this)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                    <input type="hidden" name="notify_email_enabled" id="hdn-email" value="{{ settings.get('notify_email_enabled','false') }}">
+                </div>
+                <div class="notif-config-fields">
+                    <div class="notif-field-row">
+                        <div class="form-group">
+                            <label class="form-label">SMTP Server *</label>
+                            <input class="input-premium" type="text" name="smtp_server" value="{{ settings.get('smtp_server','smtp.gmail.com') }}" placeholder="smtp.gmail.com" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">SMTP Port *</label>
+                            <input class="input-premium" type="text" name="smtp_port" value="{{ settings.get('smtp_port','587') }}" placeholder="587" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="notif-field-row">
+                        <div class="form-group">
+                            <label class="form-label">Sender Email / Login *</label>
+                            <input class="input-premium" type="email" name="smtp_user" value="{{ settings.get('smtp_user','') }}" placeholder="shop@example.com" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Email Password / App Password *</label>
+                            <div class="password-field-wrap">
+                                <input class="input-premium" type="password" name="smtp_password" placeholder="{% if settings.get('smtp_password') %}••••••••{% else %}Enter password{% endif %}" autocomplete="off">
+                                <button type="button" class="password-reveal-btn" onclick="togglePwdVis(this)">👁</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="notif-field-row full-width">
+                        <div class="form-group">
+                            <label class="form-label">Admin / Owner Email (Recipient) *</label>
+                            <input class="input-premium" type="email" name="admin_email" value="{{ settings.get('admin_email','') }}" placeholder="owner@example.com" autocomplete="off">
+                        </div>
+                    </div>
+                    <button type="button" class="btn-test-connection" onclick="testChannel('email', this)">
+                        <span class="spinner"></span>
+                        Send Test Email
+                    </button>
+                    <div class="test-result" id="result-email"></div>
+                </div>
+            </div>
+
+        </div><!-- /notif-channels-grid -->
+
+        <!-- Report Scheduling & Alert Thresholds -->
+        <div class="notif-report-section">
+            <div class="notif-report-header">
+                <svg style="width:18px;height:18px;" viewBox="0 0 24 24" fill="none" stroke="var(--accent-teal)" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                Daily Reports & Alert Thresholds
+            </div>
+            <div class="notif-report-fields">
+                <div class="form-group">
+                    <label class="form-label">Daily Report Time (24h format)</label>
+                    <input class="input-premium" type="time" name="report_time" value="{{ settings.get('report_time','22:00') }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Sales Target Alert Threshold (₹)</label>
+                    <input class="input-premium" type="number" name="sales_target_alert" value="{{ settings.get('sales_target_alert','50000') }}" placeholder="50000" min="0" step="1000">
+                </div>
+            </div>
+        </div>
+
+        <!-- Bill Receipt Message Routing -->
+        <div class="notif-report-section" style="margin-top: 1.5rem;">
+            <div class="notif-report-header">
+                <svg style="width:18px;height:18px;" viewBox="0 0 24 24" fill="none" stroke="var(--accent-teal)" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="16" y1="13" x2="8" y2="13" />
+                    <line x1="16" y1="17" x2="8" y2="17" />
+                </svg>
+                Bill Receipt Message Routing
+            </div>
+            <div class="notif-report-fields" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+                <div class="form-group">
+                    <label class="form-label" for="receipt-recipient-mobile">Receipt Recipient Mobile Number</label>
+                    <input class="input-premium" type="text" id="receipt-recipient-mobile" name="receipt_recipient_mobile" value="{{ settings.get('receipt_recipient_mobile','') }}" placeholder="e.g. 9845012345" maxlength="10">
+                </div>
+                <div class="form-group" style="display: flex; flex-direction: column; justify-content: center; gap: 0.5rem;">
+                    <label class="form-label" style="margin-bottom: 0;">Channels for Receipt Copies:</label>
+                    <div style="display: flex; gap: 1.5rem; margin-top: 0.25rem;">
+                        <label style="display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;">
+                            <input type="checkbox" name="receipt_send_sms_enabled" value="true" {% if settings.get('receipt_send_sms_enabled','false') == 'true' %}checked{% endif %}> SMS Copy
+                        </label>
+                        <label style="display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;">
+                            <input type="checkbox" name="receipt_send_whatsapp_enabled" value="true" {% if settings.get('receipt_send_whatsapp_enabled','false') == 'true' %}checked{% endif %}> WhatsApp Copy
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Save Button -->
+        <div style="display: flex; justify-content: flex-end; margin-top: 1.5rem; gap: 1rem;">
+            <button class="btn-premium" type="submit">
+                <svg style="width:16px;height:16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                Save All Notification Settings
+            </button>
+        </div>
+    </form>
+</div>
+
+<!-- Tab 4: Backups Snapshot Control -->
+<div class="settings-tab-content animate" id="tab-backups" style="display: none;">
+    <div style="display: grid; grid-template-columns: 1fr 1.5fr; gap: 1.5rem;">
+        
+        <!-- Local Backup trigger (Left) -->
+        <div class="premium-card" style="align-self: start;">
+            <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 1rem;">Database Snapshot Manager</h3>
+            <p style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.4; margin-bottom: 1.5rem;">
+                Sri Manjunatha Wines billing terminal runs 100% locally. In the event of system reinstalls or hardware failure, snapshots ensure zero loss of stock history or invoice transactions.
+            </p>
+            <form action="{{ url_for('settings') }}" method="POST">
+                <input type="hidden" name="action" value="create_backup">
+                <button class="btn-premium" style="width: 100%; justify-content: center;" type="submit">
+                    <!-- Backup icon -->
+                    <svg style="width:16px;height:16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    Create Manual Backup
+                </button>
+            </form>
+        </div>
+
+        <!-- Snapshots List (Right) -->
+        <div class="pos-table-container">
+            <div style="padding: 1rem; background-color: #0b0f19; font-weight: bold; border-bottom: 1px solid var(--glass-border);">
+                Available Backups Archive (Stores latest 30 snapshots)
+            </div>
+            <table class="pos-table">
+                <thead>
+                    <tr>
+                        <th>Backup Filename</th>
+                        <th>Size</th>
+                        <th>Created Date</th>
+                        <th class="align-center">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for bk in backups %}
+                    <tr>
+                        <td style="font-family: monospace; font-size: 0.85rem;">{{ bk.filename }}</td>
+                        <td>{{ bk.size }}</td>
+                        <td>{{ bk.time }}</td>
+                        <td class="align-center">
+                            <form action="{{ url_for('settings') }}" method="POST" onsubmit="return confirm('WARNING: Restoring will overwrite all current catalog data. Make a manual backup first. Confirm Restore?')">
+                                <input type="hidden" name="action" value="restore_backup">
+                                <input type="hidden" name="filename" value="{{ bk.filename }}">
+                                <button class="btn-danger" style="padding: 0.35rem 0.75rem; font-size: 0.75rem;" type="submit">Restore Snapshot</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; padding: 2rem; color: var(--text-secondary);">No database snapshot files found. Click 'Create Manual Backup' to trigger.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 5: System Audit Logs -->
+<div class="settings-tab-content animate" id="tab-logs" style="display: none;">
+    <div class="premium-card">
+        <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 1rem; border-bottom: 1px solid var(--glass-border); padding-bottom: 0.5rem;">Recent Operator Activity Log</h3>
+        <ul class="log-list">
+            {% for entry in logs %}
+            <li class="log-item">
+                <div>
+                    <strong style="color: var(--accent-teal);">{{ entry.username or 'system' }}</strong> 
+                    <span style="color: var(--text-secondary);">-</span> 
+                    <span>{{ entry.details }}</span>
+                </div>
+                <div class="log-time">{{ entry.created_at }}</div>
+            </li>
+            {% else %}
+            <li style="text-align: center; padding: 2rem; color: var(--text-secondary); list-style: none;">No logged entries.</li>
+            {% endfor %}
+        </ul>
+    </div>
+<!-- MODAL: EDIT OPERATOR -->
+<div class="modal-overlay" id="edit-user-modal">
+    <div class="modal-content" style="max-width: 440px;">
+        <div class="modal-header">
+            <h2 class="modal-title">Modify POS Operator Profile</h2>
+            <button class="modal-close" onclick="closeModal('edit-user-modal')">&times;</button>
+        </div>
+        <form action="" id="edit-user-form" method="POST">
+            <div class="form-group">
+                <label class="form-label" for="edit-user-username">Username *</label>
+                <input class="input-premium" type="text" id="edit-user-username" name="username" required placeholder="e.g. ramu_cashier" autocomplete="off">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="edit-user-fullname">Full Name *</label>
+                <input class="input-premium" type="text" id="edit-user-fullname" name="fullname" required placeholder="e.g. Ramu Kumar">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="edit-user-pwd">Password (Leave blank to keep unchanged)</label>
+                <input class="input-premium" type="password" id="edit-user-pwd" name="password" placeholder="Enter new password to reset">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="edit-user-role">Role Privilege *</label>
+                <select class="input-premium" id="edit-user-role" name="role" required>
+                    <option value="cashier">Cashier Terminal Only</option>
+                    <option value="admin">System Administrator</option>
+                </select>
+            </div>
+
+            <div class="form-actions">
+                <button class="btn-premium-secondary" type="button" onclick="closeModal('edit-user-modal')">Cancel</button>
+                <button class="btn-premium" type="submit">Update Operator</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    setupTabSwitching();
+});
+
+function openModal(id) {
+    document.getElementById(id).classList.add("active");
+}
+function closeModal(id) {
+    document.getElementById(id).classList.remove("active");
+}
+
+function openEditUserModal(user) {
+    document.getElementById("edit-user-form").action = "/settings/edit_user/" + user.id;
+    document.getElementById("edit-user-username").value = user.username;
+    document.getElementById("edit-user-fullname").value = user.full_name;
+    document.getElementById("edit-user-pwd").value = "";
+    document.getElementById("edit-user-role").value = user.role;
+    openModal("edit-user-modal");
+}
+
+function setupTabSwitching() {
+    const tabs = document.querySelectorAll(".settings-tab");
+    const contents = document.querySelectorAll(".settings-tab-content");
+    
+    tabs.forEach(tab => {
+        tab.onclick = () => {
+            tabs.forEach(t => t.classList.remove("active"));
+            contents.forEach(c => c.style.display = "none");
+            
+            tab.classList.add("active");
+            const targetId = tab.getAttribute("data-tab");
+            document.getElementById(targetId).style.display = "block";
+        };
+    });
+}
+
+/* ========== Notification Center Logic ========== */
+
+function syncToggle(channel, checkbox) {
+    const hdn = document.getElementById('hdn-' + channel);
+    const card = document.getElementById('card-' + channel);
+    if (checkbox.checked) {
+        hdn.value = 'true';
+        card.classList.add('channel-active');
+    } else {
+        hdn.value = 'false';
+        card.classList.remove('channel-active');
+    }
+}
+
+function togglePwdVis(btn) {
+    const inp = btn.parentElement.querySelector('input');
+    if (inp.type === 'password') {
+        inp.type = 'text';
+        btn.textContent = '🔒';
+    } else {
+        inp.type = 'password';
+        btn.textContent = '👁';
+    }
+}
+
+async function testChannel(channel, btn) {
+    const resultBox = document.getElementById('result-' + channel);
+    resultBox.className = 'test-result';
+    resultBox.style.display = 'none';
+    resultBox.textContent = '';
+    
+    btn.classList.add('loading');
+    btn.disabled = true;
+    
+    try {
+        const resp = await fetch('/api/notifications/test/' + channel, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+        });
+        const data = await resp.json();
+        
+        if (resp.ok && data.success) {
+            resultBox.className = 'test-result success';
+            resultBox.textContent = '✓ ' + (data.msg || 'Test message sent successfully!');
+        } else {
+            resultBox.className = 'test-result error';
+            resultBox.textContent = '✗ ' + (data.error || 'Connection test failed.');
+        }
+    } catch (err) {
+        resultBox.className = 'test-result error';
+        resultBox.textContent = '✗ Network error: Could not reach server. Please save settings first.';
+    }
+    
+    btn.classList.remove('loading');
+    btn.disabled = false;
+    
+    // Auto-hide after 8 seconds
+    setTimeout(() => {
+        resultBox.style.display = 'none';
+    }, 8000);
+}
+</script>
+{% endblock %}
